@@ -14,9 +14,12 @@ import android.os.Handler
 import android.os.Looper
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
-import com.felhr.usbserial.UsbSerialDevice
-import com.felhr.usbserial.UsbSerialInterface
+import com.hoho.android.usbserial.driver.FtdiSerialDriver
+import com.hoho.android.usbserial.driver.ProbeTable
+import com.hoho.android.usbserial.driver.UsbSerialPort
+import com.hoho.android.usbserial.driver.UsbSerialProber
 import ru.ts18.player.databinding.ActivityTpmsBinding
+import java.io.IOException
 import java.util.Locale
 
 /**
@@ -36,10 +39,14 @@ class TpmsActivity : AppCompatActivity() {
     private lateinit var binding: ActivityTpmsBinding
     private lateinit var usbManager: UsbManager
 
-    private var serial: UsbSerialDevice? = null
+    private var port: UsbSerialPort? = null
+    private var reader: Thread? = null
+
+    @Volatile
+    private var running = false
+
     private val handler = Handler(Looper.getMainLooper())
     private val buffer = ArrayList<Byte>()
-    private var connected = false
 
     private val permissionReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -60,7 +67,7 @@ class TpmsActivity : AppCompatActivity() {
     /** Раз в две секунды опрашиваем все четыре колеса. */
     private val poller = object : Runnable {
         override fun run() {
-            if (!connected) return
+            if (!running) return
             for (wheel in 1..4) {
                 send(command(wheel))
             }
@@ -84,18 +91,25 @@ class TpmsActivity : AppCompatActivity() {
 
     // ------------------------------------------------------------ подключение
 
+    private fun findDriver(): com.hoho.android.usbserial.driver.UsbSerialDriver? {
+        val table = ProbeTable()
+        table.addProduct(FTDI_VENDOR, FTDI_PRODUCT, FtdiSerialDriver::class.java)
+        table.addProduct(FTDI_VENDOR, 0x6001, FtdiSerialDriver::class.java)
+
+        val drivers = UsbSerialProber(table).findAllDrivers(usbManager)
+        return drivers.firstOrNull {
+            it.device.vendorId == FTDI_VENDOR && it.device.productId == FTDI_PRODUCT
+        } ?: drivers.firstOrNull { it.device.vendorId == FTDI_VENDOR }
+    }
+
     private fun connect() {
-        val devices = usbManager.deviceList.values.toList()
+        val driver = findDriver()
+        if (driver == null) {
+            val devices = usbManager.deviceList.values.toList()
+            val found = devices.joinToString("  ") {
+                String.format(Locale.ROOT, "VID:%04X PID:%04X", it.vendorId, it.productId)
+            }
 
-        val found = devices.joinToString("  ") {
-            String.format(Locale.ROOT, "VID:%04X PID:%04X", it.vendorId, it.productId)
-        }
-
-        val device = devices.firstOrNull {
-            it.vendorId == FTDI_VENDOR && it.productId == FTDI_PRODUCT
-        } ?: devices.firstOrNull { it.vendorId == FTDI_VENDOR }
-
-        if (device == null) {
             binding.tvStatus.text = if (found.isEmpty()) {
                 getString(R.string.tpms_no_usb)
             } else {
@@ -104,6 +118,7 @@ class TpmsActivity : AppCompatActivity() {
             return
         }
 
+        val device = driver.device
         if (usbManager.hasPermission(device)) {
             openDevice(device)
             return
@@ -121,33 +136,36 @@ class TpmsActivity : AppCompatActivity() {
     }
 
     private fun openDevice(device: UsbDevice) {
+        val driver = findDriver()
+        if (driver == null || driver.ports.isEmpty()) {
+            binding.tvStatus.text = getString(R.string.tpms_open_failed)
+            return
+        }
+
         val connection = usbManager.openDevice(device)
         if (connection == null) {
             binding.tvStatus.text = getString(R.string.tpms_open_failed)
             return
         }
 
-        val driver = UsbSerialDevice.createUsbSerialDevice(device, connection)
-        if (driver == null) {
-            binding.tvStatus.text = getString(R.string.tpms_open_failed)
-            return
-        }
+        val serialPort = driver.ports[0]
 
         try {
-            driver.open()
-            driver.setBaudRate(9600)
-            driver.setDataBits(UsbSerialInterface.DATA_BITS_8)
-            driver.setStopBits(UsbSerialInterface.STOP_BITS_1)
-            driver.setParity(UsbSerialInterface.PARITY_NONE)
-            driver.setFlowControl(UsbSerialInterface.FLOW_CONTROL_OFF)
-            driver.read { data -> onData(data) }
+            serialPort.open(connection)
+            serialPort.setParameters(
+                9600,
+                8,
+                UsbSerialPort.STOPBITS_1,
+                UsbSerialPort.PARITY_NONE
+            )
+            serialPort.setDTR(true)
+            serialPort.setRTS(true)
         } catch (e: Exception) {
             binding.tvStatus.text = getString(R.string.tpms_open_failed) + ": " + e.message
             return
         }
 
-        serial = driver
-        connected = true
+        port = serialPort
         buffer.clear()
 
         binding.tvStatus.text = String.format(
@@ -157,8 +175,38 @@ class TpmsActivity : AppCompatActivity() {
             device.productId
         )
 
+        startReader(serialPort)
+
         handler.removeCallbacks(poller)
         handler.post(poller)
+    }
+
+    /** Отдельный поток: читаем порт с таймаутом, чтобы не блокировать UI. */
+    private fun startReader(serialPort: UsbSerialPort) {
+        running = true
+
+        reader = Thread {
+            val chunk = ByteArray(256)
+
+            while (running) {
+                try {
+                    val count = serialPort.read(chunk, 200)
+                    if (count > 0) {
+                        onData(chunk.copyOf(count))
+                    }
+                } catch (e: IOException) {
+                    // Таймаут чтения — это норма, когда блок молчит.
+                    try {
+                        Thread.sleep(100)
+                    } catch (_: InterruptedException) {
+                    }
+                } catch (_: Exception) {
+                    break
+                }
+            }
+        }.apply { isDaemon = true }
+
+        reader?.start()
     }
 
     // ---------------------------------------------------------------- обмен
@@ -176,9 +224,9 @@ class TpmsActivity : AppCompatActivity() {
 
     private fun send(bytes: ByteArray) {
         try {
-            serial?.write(bytes)
+            port?.write(bytes, 500)
         } catch (_: Exception) {
-            // Порт мог отвалиться — следующий цикл опроса попробует снова.
+            // Порт мог отвалиться — следующий цикл попробует снова.
         }
     }
 
@@ -308,13 +356,14 @@ class TpmsActivity : AppCompatActivity() {
     override fun onDestroy() {
         super.onDestroy()
         handler.removeCallbacksAndMessages(null)
-        connected = false
+        running = false
 
         try {
-            serial?.close()
+            port?.close()
         } catch (_: Exception) {
         }
-        serial = null
+        port = null
+        reader = null
 
         try {
             unregisterReceiver(permissionReceiver)
