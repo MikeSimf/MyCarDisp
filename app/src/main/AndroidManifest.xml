@@ -7,6 +7,12 @@
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="29" />
 
+    <!-- Файловый сервер на порту 8080. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- Автозапуск после включения магнитолы. -->
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
     <application
         android:allowBackup="false"
         android:icon="@drawable/ic_launcher"
@@ -15,8 +21,9 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.TS18Player">
 
+        <!-- Стартовый экран: часы и плитки. -->
         <activity
-            android:name=".MainActivity"
+            android:name=".DashboardActivity"
             android:configChanges="orientation|screenSize|keyboardHidden"
             android:exported="true"
             android:launchMode="singleTop"
@@ -26,6 +33,22 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Плеер. -->
+        <activity
+            android:name=".MainActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:screenOrientation="sensorLandscape" />
+
+        <!-- Передача файлов и времени. -->
+        <activity
+            android:name=".FilesActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:screenOrientation="sensorLandscape" />
 
         <!--
             Служба-«уши»: без неё система не даёт читать чужие MediaSession,
@@ -40,6 +63,15 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+
+        <!-- Автозапуск при загрузке. -->
+        <receiver
+            android:name=".BootReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>

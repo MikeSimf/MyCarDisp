@@ -2,22 +2,45 @@
 <resources>
     <string name="app_name">TS18 Player</string>
 
+    <!-- Плеер -->
     <string name="tab_local">Флешка</string>
     <string name="tab_bt">Bluetooth</string>
-
     <string name="no_tracks">Нет треков</string>
     <string name="unknown_track">Неизвестный трек</string>
     <string name="scanning">Сканирую флешку…</string>
     <string name="need_notification_access">Нужен доступ к уведомлениям — нажмите сюда</string>
     <string name="no_bt_source">Нет активного Bluetooth-источника</string>
     <string name="source_usb">USB</string>
-
     <string name="play">Играть</string>
     <string name="pause">Пауза</string>
     <string name="prev">Предыдущий</string>
     <string name="next">Следующий</string>
     <string name="album_art">Обложка</string>
     <string name="zero_time">00:00</string>
+
+    <!-- Дашборд -->
+    <string name="dashboard_player">Плеер</string>
+    <string name="dashboard_tpms">Колёса</string>
+    <string name="dashboard_nav">Навигация</string>
+    <string name="dashboard_files">Файлы</string>
+    <string name="dashboard_hint">Файлы и время с телефона — плитка «Файлы»</string>
+    <string name="no_nav_app">Навигатор не найден — установите Яндекс.Навигатор, 2ГИС или Organic Maps</string>
+    <string name="no_tpms_app">Приложение колёс не найдено</string>
+
+    <!-- Передача файлов -->
+    <string name="files_title">Передача файлов</string>
+    <string name="files_start">Запустить</string>
+    <string name="files_stop">Остановить</string>
+    <string name="files_started">Сервер запущен, ждём телефон</string>
+    <string name="files_stopped">Сервер остановлен</string>
+    <string name="files_port_busy">Порт 8080 занят — закройте приложение, которое его держит</string>
+    <string name="files_phone_time">Время телефона: %1$s</string>
+    <string name="files_time_received">Время телефона получено</string>
+    <string name="files_time_ok">Время установлено</string>
+    <string name="files_time_no_root">Нужен root: без него Android не разрешает менять системное время</string>
+    <string name="files_no_ip">IP не найден — подключите Wi-Fi</string>
+    <string name="files_set_time">Поставить время</string>
+    <string name="files_hint">Откройте адрес выше в браузере телефона, подключённого к той же Wi-Fi-сети. Там же — загрузка файлов и передача времени.</string>
 
     <plurals name="tracks_found">
         <item quantity="one">%d трек</item>
