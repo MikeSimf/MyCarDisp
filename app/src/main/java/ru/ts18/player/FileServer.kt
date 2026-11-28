@@ -1,5 +1,9 @@
 package ru.ts18.player
 
+import android.content.Context
+import android.location.LocationManager
+import org.json.JSONArray
+import org.json.JSONObject
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.File
@@ -13,19 +17,26 @@ import java.net.URLEncoder
 import java.util.Locale
 
 /**
- * Минимальный файловый сервер для передачи файлов с телефона и на телефон.
+ * HTTP-сервер: отдаёт файлы браузеру и API телефонному приложению.
  *
- * Специально без библиотек: один поток на соединение, разбор HTTP вручную.
- * Загрузка идёт «сырым» телом запроса (fetch с body = File), поэтому
- * парсить multipart не нужно.
+ * Открытые адреса (без кода):
+ *   GET /api/info        — адрес, порт, код доступа, версия
  *
- * Доступ закрыт кодом из четырёх цифр — он же показывается на экране.
+ * Всё остальное требует параметр t (код доступа):
+ *   GET  /                — страница со списком файлов
+ *   GET  /download?p=…    — скачать файл
+ *   POST /upload?n=…&p=…  — загрузить файл (тело запроса = содержимое)
+ *   GET  /api/files?p=…   — список папки в JSON
+ *   GET  /api/state       — что играет сейчас
+ *   POST /api/control?action=… — playpause | next | prev | local | bt
+ *   GET  /api/location    — последние координаты GPS
+ *   POST /time?ms=…&tz=…  — время телефона
  */
 class FileServer(
+    private val context: Context,
     private val root: File,
     private val token: String,
-    private val onLog: (String) -> Unit,
-    private val onPhoneTime: (Long, Int) -> Unit
+    private val onLog: (String) -> Unit
 ) {
 
     @Volatile
@@ -101,6 +112,12 @@ class FileServer(
                 val query = if (queryIndex >= 0) target.substring(queryIndex + 1) else ""
                 val params = parseQuery(query)
 
+                // Информация о сервере — единственный адрес без кода.
+                if (method == "GET" && path == "/api/info") {
+                    respondJson(output, infoJson())
+                    return
+                }
+
                 if (params["t"] != token) {
                     respondText(output, "403 Forbidden", "Неверный код доступа")
                     return
@@ -116,7 +133,7 @@ class FileServer(
                     }
 
                     method == "POST" && path == "/upload" -> {
-                        upload(input, output, headers, params["n"])
+                        upload(input, output, headers, params)
                     }
 
                     method == "POST" && path == "/time" -> {
@@ -124,10 +141,15 @@ class FileServer(
                         if (milliseconds == null) {
                             respondText(output, "400 Bad Request", "bad time")
                         } else {
-                            onPhoneTime(milliseconds, params["tz"]?.toIntOrNull() ?: 0)
+                            PhoneTime.set(milliseconds, params["tz"]?.toIntOrNull() ?: 0)
                             respondText(output, "200 OK", "ok")
                         }
                     }
+
+                    method == "GET" && path == "/api/state" -> respondJson(output, stateJson())
+                    method == "GET" && path == "/api/files" -> respondJson(output, filesJson(params["p"]))
+                    method == "GET" && path == "/api/location" -> respondJson(output, locationJson())
+                    method == "POST" && path == "/api/control" -> control(output, params["action"])
 
                     else -> respondText(output, "404 Not Found", "not found")
                 }
@@ -175,6 +197,84 @@ class FileServer(
         value
     }
 
+    // ------------------------------------------------------------------ API
+
+    private fun infoJson(): String = JSONObject()
+        .put("name", "TS18 Player")
+        .put("ip", AppServer.ipAddress())
+        .put("port", AppServer.PORT)
+        .put("token", token)
+        .put("version", AppServer.VERSION)
+        .toString()
+
+    private fun stateJson(): String = JSONObject()
+        .put("alive", Bridge.alive)
+        .put("mode", Bridge.mode)
+        .put("title", Bridge.title)
+        .put("artist", Bridge.artist)
+        .put("playing", Bridge.isPlaying)
+        .put("position", Bridge.positionMs)
+        .put("duration", Bridge.durationMs)
+        .toString()
+
+    private fun control(output: OutputStream, action: String?) {
+        if (action.isNullOrBlank()) {
+            respondJson(output, "{\"ok\":false}")
+            return
+        }
+
+        Bridge.command(action)
+        respondJson(output, "{\"ok\":true}")
+    }
+
+    private fun filesJson(relative: String?): String {
+        val dir = if (relative.isNullOrBlank()) root else (resolve(relative) ?: root)
+
+        val entries = JSONArray()
+        dir.listFiles()
+            ?.sortedWith(compareBy({ !it.isDirectory }, { it.name.lowercase(Locale.ROOT) }))
+            ?.take(500)
+            ?.forEach { file ->
+                entries.put(
+                    JSONObject()
+                        .put("name", file.name)
+                        .put("dir", file.isDirectory)
+                        .put("size", file.length())
+                )
+            }
+
+        return JSONObject()
+            .put("path", relative ?: "")
+            .put("entries", entries)
+            .toString()
+    }
+
+    private fun locationJson(): String {
+        val manager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+
+        var location: android.location.Location? = null
+        try {
+            location = manager.getLastKnownLocation(LocationManager.GPS_PROVIDER)
+                ?: manager.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
+        } catch (_: SecurityException) {
+            // Разрешение не выдано — вернём ok=false.
+        } catch (_: Exception) {
+        }
+
+        val json = JSONObject()
+        if (location == null) {
+            json.put("ok", false)
+        } else {
+            json.put("ok", true)
+                .put("lat", location.latitude)
+                .put("lon", location.longitude)
+                .put("accuracy", location.accuracy.toDouble())
+                .put("time", location.time)
+        }
+
+        return json.toString()
+    }
+
     // ------------------------------------------------------------ передача
 
     private fun download(output: OutputStream, relativePath: String?) {
@@ -201,9 +301,9 @@ class FileServer(
         input: InputStream,
         output: OutputStream,
         headers: Map<String, String>,
-        name: String?
+        params: Map<String, String>
     ) {
-        val safeName = (name ?: "upload.bin")
+        val safeName = (params["n"] ?: "upload.bin")
             .substringAfterLast('/')
             .substringAfterLast('\\')
             .trim()
@@ -213,13 +313,15 @@ class FileServer(
             return
         }
 
+        val directory = params["p"]?.let { resolve(it) } ?: root
         val length = headers["content-length"]?.toLongOrNull() ?: 0L
+
         if (length <= 0L) {
             respondText(output, "411 Length Required", "no length")
             return
         }
 
-        val target = File(root, safeName)
+        val target = File(directory, safeName)
         FileOutputStream(target).use { stream ->
             val buffer = ByteArray(64 * 1024)
             var remaining = length
@@ -251,6 +353,15 @@ class FileServer(
     }
 
     // -------------------------------------------------------------- ответы
+
+    private fun respondJson(output: OutputStream, json: String) {
+        respond(
+            output,
+            "200 OK",
+            "application/json; charset=utf-8",
+            json.toByteArray(Charsets.UTF_8)
+        )
+    }
 
     private fun respondHtml(output: OutputStream, html: String) {
         respond(output, "200 OK", "text/html; charset=utf-8", html.toByteArray(Charsets.UTF_8))

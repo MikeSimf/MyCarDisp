@@ -13,12 +13,17 @@
     <!-- Автозапуск после включения магнитолы. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!-- Координаты для «поиска машины» на телефоне. -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+
     <!-- USB-хост нужен для блока TPMS, но приложение работает и без него. -->
     <uses-feature
         android:name="android.hardware.usb.host"
         android:required="false" />
 
     <application
+        android:name=".App"
         android:allowBackup="false"
         android:icon="@drawable/ic_launcher"
         android:label="@string/app_name"

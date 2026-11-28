@@ -1,9 +1,13 @@
 package ru.ts18.player
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Bundle
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import ru.ts18.player.databinding.ActivityDashboardBinding
 
 /**
@@ -32,6 +36,24 @@ class DashboardActivity : AppCompatActivity() {
         }
 
         binding.tileNav.setOnClickListener { openNavigation() }
+
+        requestLocationPermission()
+    }
+
+    /** Нужно для «поиска машины»: телефон спрашивает у магнитолы координаты. */
+    private fun requestLocationPermission() {
+        val granted = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+
+        if (!granted) {
+            ActivityCompat.requestPermissions(
+                this,
+                arrayOf(Manifest.permission.ACCESS_FINE_LOCATION),
+                2
+            )
+        }
     }
 
     /** Ищем навигатор по известным пакетам — от Яндекс.Навигатора до Organic Maps. */

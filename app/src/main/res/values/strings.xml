@@ -28,7 +28,11 @@
     <string name="no_tpms_app">Приложение колёс не найдено</string>
 
     <!-- Передача файлов -->
-    <string name="files_title">Передача файлов</string>
+    <string name="files_title">Подключение телефона</string>
+    <string name="files_refresh">Обновить</string>
+    <string name="files_root">Папка: %1$s</string>
+    <string name="files_no_phone_time">Время телефона ещё не получено</string>
+    <string name="files_time_note">Откройте адрес в браузере телефона или подключитесь приложением. Время и координаты передаются автоматически при подключении.</string>
     <string name="files_start">Запустить</string>
     <string name="files_stop">Остановить</string>
     <string name="files_started">Сервер запущен, ждём телефон</string>

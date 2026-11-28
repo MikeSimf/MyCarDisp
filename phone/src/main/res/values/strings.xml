@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">TS18 Phone</string>
+
+    <string name="hint_ip">Адрес магнитолы, например 192.168.43.1</string>
+    <string name="discover">Найти</string>
+    <string name="connect">Подключить</string>
+    <string name="not_connected">Не подключено</string>
+    <string name="searching">Ищу магнитолу в сети…</string>
+    <string name="not_found">Не нашёл. Введите адрес вручную (например 192.168.43.1)</string>
+    <string name="connected">Подключено: %1$s</string>
+
+    <string name="tab_files">Файлы</string>
+    <string name="tab_player">Плеер</string>
+    <string name="tab_car">Машина</string>
+
+    <string name="up">Вверх</string>
+    <string name="upload">Загрузить файл</string>
+    <string name="download_started">Скачивание началось</string>
+    <string name="uploaded">Загружено</string>
+    <string name="upload_failed">Не удалось загрузить</string>
+
+    <string name="player_closed">Плеер на магнитоле не открыт</string>
+    <string name="source_usb">Флешка</string>
+    <string name="source_bt">Bluetooth</string>
+
+    <string name="no_gps">Магнитола не отдаёт координаты</string>
+    <string name="remember">Запомнить</string>
+    <string name="open_map">В картах</string>
+    <string name="saved">Сохранено: %1$s</string>
+    <string name="no_maps">Карты не найдены</string>
+</resources>

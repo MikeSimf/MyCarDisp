@@ -49,10 +49,12 @@ class MainActivity : AppCompatActivity() {
 
     private val handler = Handler(Looper.getMainLooper())
 
-    /** Раз в полсекунды обновляет полосу перемотки и время. */
+    /** Раз в полсекунды обновляет полосу перемотки, состояние для телефона и команды. */
     private val ticker = object : Runnable {
         override fun run() {
             updateProgress()
+            publishState()
+            handleRemoteCommands()
             handler.postDelayed(this, 500)
         }
     }
@@ -469,8 +471,48 @@ class MainActivity : AppCompatActivity() {
         handler.post(ticker)
     }
 
+    /** Отдаём состояние телефону: что играет и где позиция. */
+    private fun publishState() {
+        Bridge.mode = if (mode == Mode.LOCAL) "local" else "bt"
+
+        if (mode == Mode.LOCAL) {
+            val metadata = player.mediaMetadata
+            val fallback = tracks.getOrNull(player.currentMediaItemIndex)
+
+            Bridge.title = metadata.title?.toString() ?: fallback?.title ?: ""
+            Bridge.artist = metadata.artist?.toString() ?: fallback?.artist ?: ""
+            Bridge.isPlaying = player.isPlaying
+            Bridge.positionMs = player.currentPosition
+            Bridge.durationMs = player.duration.coerceAtLeast(0L)
+            return
+        }
+
+        val controller = bt.controller
+        Bridge.title = controller?.metadata?.getString(MediaMetadata.METADATA_KEY_TITLE) ?: ""
+        Bridge.artist = controller?.metadata?.getString(MediaMetadata.METADATA_KEY_ARTIST) ?: ""
+        Bridge.isPlaying = controller?.playbackState?.state == PlaybackState.STATE_PLAYING
+        Bridge.positionMs = controller?.playbackState?.position ?: 0L
+        Bridge.durationMs = controller?.metadata
+            ?.getLong(MediaMetadata.METADATA_KEY_DURATION) ?: 0L
+    }
+
+    /** Забираем команды от телефонного приложения. */
+    private fun handleRemoteCommands() {
+        while (true) {
+            val action = Bridge.poll() ?: return
+            when (action) {
+                "playpause" -> togglePlay()
+                "next" -> nextTrack()
+                "prev" -> previousTrack()
+                "local" -> binding.toggleGroup.check(R.id.tabLocal)
+                "bt" -> binding.toggleGroup.check(R.id.tabBt)
+            }
+        }
+    }
+
     override fun onResume() {
         super.onResume()
+        Bridge.alive = true
         // Пользователь мог вернуться из настроек, где только что выдал доступ.
         if (mode == Mode.BT) {
             bt.start()
@@ -480,6 +522,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onStop() {
         super.onStop()
+        Bridge.alive = false
         handler.removeCallbacks(ticker)
     }
 

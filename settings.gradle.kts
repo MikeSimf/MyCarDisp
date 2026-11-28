@@ -18,3 +18,4 @@ dependencyResolutionManagement {
 
 rootProject.name = "TS18Player"
 include(":app")
+include(":phone")
