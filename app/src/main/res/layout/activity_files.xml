@@ -44,8 +44,6 @@
             android:layout_width="wrap_content"
             android:layout_height="48dp"
             android:layout_marginEnd="12dp"
-            app:insetTop="0dp"
-            app:insetBottom="0dp"
             android:text="@string/files_stop"
             app:cornerRadius="12dp" />
 
@@ -53,8 +51,6 @@
             android:id="@+id/btnSetTime"
             android:layout_width="wrap_content"
             android:layout_height="48dp"
-            app:insetTop="0dp"
-            app:insetBottom="0dp"
             android:text="@string/files_set_time"
             app:cornerRadius="12dp" />
     </LinearLayout>
