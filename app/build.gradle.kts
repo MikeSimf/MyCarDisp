@@ -11,8 +11,8 @@ android {
         applicationId = "ru.ts18.player"
         minSdk = 29
         targetSdk = 29
-        versionCode = 1
-        versionName = "0.1"
+        versionCode = 3
+        versionName = "0.3"
     }
 
     buildFeatures {
@@ -44,4 +44,6 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("com.google.android.material:material:1.12.0")
     implementation("androidx.media3:media3-exoplayer:1.4.1")
+    // Драйверы USB-UART: блок TPMS от Teyes — это FTDI на 9600 бод.
+    implementation("com.github.mik3y:usb-serial-for-android:3.12.0")
 }

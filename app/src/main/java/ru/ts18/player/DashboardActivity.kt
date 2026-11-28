@@ -28,10 +28,7 @@ class DashboardActivity : AppCompatActivity() {
         }
 
         binding.tileTpms.setOnClickListener {
-            openFirstMatching(
-                listOf("tpms", "tire", "tyre"),
-                getString(R.string.no_tpms_app)
-            )
+            startActivity(Intent(this, TpmsActivity::class.java))
         }
 
         binding.tileNav.setOnClickListener { openNavigation() }
@@ -56,23 +53,5 @@ class DashboardActivity : AppCompatActivity() {
         }
 
         Toast.makeText(this, getString(R.string.no_nav_app), Toast.LENGTH_LONG).show()
-    }
-
-    /** Универсальный поиск установленного приложения по слову в имени пакета. */
-    private fun openFirstMatching(keywords: List<String>, errorText: String) {
-        val packages = packageManager.getInstalledPackages(0)
-
-        for (info in packages) {
-            val name = info.packageName.lowercase()
-            if (keywords.any { name.contains(it) }) {
-                val intent = packageManager.getLaunchIntentForPackage(info.packageName)
-                if (intent != null) {
-                    startActivity(intent)
-                    return
-                }
-            }
-        }
-
-        Toast.makeText(this, errorText, Toast.LENGTH_LONG).show()
     }
 }

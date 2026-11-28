@@ -13,6 +13,11 @@
     <!-- Автозапуск после включения магнитолы. -->
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!-- USB-хост нужен для блока TPMS, но приложение работает и без него. -->
+    <uses-feature
+        android:name="android.hardware.usb.host"
+        android:required="false" />
+
     <application
         android:allowBackup="false"
         android:icon="@drawable/ic_launcher"
@@ -45,6 +50,14 @@
         <!-- Передача файлов и времени. -->
         <activity
             android:name=".FilesActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:screenOrientation="sensorLandscape" />
+
+        <!-- Давление в шинах с блока TEYES TPMS. -->
+        <activity
+            android:name=".TpmsActivity"
             android:configChanges="orientation|screenSize|keyboardHidden"
             android:exported="false"
             android:launchMode="singleTop"

@@ -11,6 +11,8 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // USB-последовательный порт (usb-serial-for-android) публикуется на JitPack.
+        maven { url = uri("https://jitpack.io") }
     }
 }
 
