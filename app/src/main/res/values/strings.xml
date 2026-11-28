@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">TS18 Player</string>
+
+    <string name="tab_local">Флешка</string>
+    <string name="tab_bt">Bluetooth</string>
+
+    <string name="no_tracks">Нет треков</string>
+    <string name="unknown_track">Неизвестный трек</string>
+    <string name="scanning">Сканирую флешку…</string>
+    <string name="need_notification_access">Нужен доступ к уведомлениям — нажмите сюда</string>
+    <string name="no_bt_source">Нет активного Bluetooth-источника</string>
+    <string name="source_usb">USB</string>
+
+    <string name="play">Играть</string>
+    <string name="pause">Пауза</string>
+    <string name="prev">Предыдущий</string>
+    <string name="next">Следующий</string>
+    <string name="album_art">Обложка</string>
+    <string name="zero_time">00:00</string>
+
+    <plurals name="tracks_found">
+        <item quantity="one">%d трек</item>
+        <item quantity="few">%d трека</item>
+        <item quantity="many">%d треков</item>
+        <item quantity="other">%d трека</item>
+    </plurals>
+
+    <plurals name="sessions_found">
+        <item quantity="one">%d источник</item>
+        <item quantity="few">%d источника</item>
+        <item quantity="many">%d источников</item>
+        <item quantity="other">%d источника</item>
+    </plurals>
+</resources>
