@@ -5,7 +5,9 @@ import java.io.InputStream
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.HttpURLConnection
+import java.net.Inet4Address
 import java.net.InetAddress
+import java.net.NetworkInterface
 import java.net.URL
 import java.net.URLEncoder
 
@@ -24,8 +26,29 @@ object Api {
 
     data class Found(val ip: String, val port: Int, val token: String)
 
-    /** Широковещательный запрос: «кто здесь магнитола?» */
-    fun discover(timeoutMs: Int = 1600): Found? {
+    /**
+     * Широковещательный запрос: «кто здесь магнитола?».
+     * Пробуем и общий broadcast, и адрес подсети — в некоторых сетях
+     * 255.255.255.255 не проходит, а 192.168.43.255 доходит.
+     */
+    fun discover(): Found? {
+        val targets = (listOf("255.255.255.255") + subnetBroadcasts()).distinct()
+
+        repeat(3) {
+            for (target in targets) {
+                val found = tryDiscover(target, 600)
+                if (found != null) return found
+            }
+            try {
+                Thread.sleep(250)
+            } catch (_: InterruptedException) {
+            }
+        }
+
+        return null
+    }
+
+    private fun tryDiscover(target: String, timeoutMs: Int): Found? {
         return try {
             DatagramSocket().use { socket ->
                 socket.broadcast = true
@@ -36,7 +59,7 @@ object Api {
                     DatagramPacket(
                         message,
                         message.size,
-                        InetAddress.getByName("255.255.255.255"),
+                        InetAddress.getByName(target),
                         DISCOVERY_PORT
                     )
                 )
@@ -56,6 +79,26 @@ object Api {
             }
         } catch (_: Exception) {
             null
+        }
+    }
+
+    private fun subnetBroadcasts(): List<String> {
+        return try {
+            NetworkInterface.getNetworkInterfaces().toList()
+                .flatMap { it.inetAddresses.toList() }
+                .filterIsInstance<Inet4Address>()
+                .filter { !it.isLoopbackAddress }
+                .mapNotNull { address ->
+                    val parts = address.hostAddress?.split(".")
+                    if (parts != null && parts.size == 4) {
+                        "${parts[0]}.${parts[1]}.${parts[2]}.255"
+                    } else {
+                        null
+                    }
+                }
+                .distinct()
+        } catch (_: Exception) {
+            emptyList()
         }
     }
 
@@ -85,9 +128,16 @@ object Api {
         return connection.inputStream.bufferedReader().use { it.readText() }
     }
 
-    fun upload(directory: String, name: String, stream: InputStream, length: Long): Boolean {
-        val params = StringBuilder("/upload?n=")
-        params.append(URLEncoder.encode(name, "UTF-8"))
+    fun upload(
+        volume: Int,
+        directory: String,
+        name: String,
+        stream: InputStream,
+        length: Long
+    ): Boolean {
+        val params = StringBuilder("/upload?v=")
+        params.append(volume)
+        params.append("&n=").append(URLEncoder.encode(name, "UTF-8"))
 
         if (directory.isNotEmpty()) {
             params.append("&p=").append(URLEncoder.encode(directory, "UTF-8"))
@@ -106,5 +156,25 @@ object Api {
         }
 
         return connection.responseCode in 200..299
+    }
+
+    /** Отправка произвольного текста на внешний адрес (например, в Apps Script). */
+    fun postText(url: String, text: String): Boolean {
+        return try {
+            val connection = URL(url).openConnection() as HttpURLConnection
+            connection.requestMethod = "POST"
+            connection.doOutput = true
+            connection.connectTimeout = 8000
+            connection.readTimeout = 20000
+            connection.setRequestProperty("Content-Type", "text/plain; charset=utf-8")
+
+            val bytes = text.toByteArray(Charsets.UTF_8)
+            connection.setFixedLengthStreamingMode(bytes.size)
+            connection.outputStream.use { it.write(bytes) }
+
+            connection.responseCode in 200..299
+        } catch (_: Exception) {
+            false
+        }
     }
 }

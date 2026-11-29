@@ -19,7 +19,7 @@ object AppServer {
 
     const val PORT = 8080
     const val DISCOVERY_PORT = 8081
-    const val VERSION = "0.4"
+    const val VERSION = "0.5"
 
     private var server: FileServer? = null
     private var discovery: Thread? = null
@@ -31,6 +31,9 @@ object AppServer {
     var rootPath: String = ""
         private set
 
+    /** Один том: флешка или внутренняя память. */
+    data class Volume(val name: String, val dir: File)
+
     fun start(context: Context) {
         if (server != null) return
 
@@ -40,23 +43,52 @@ object AppServer {
                 prefs.edit().putString("token", it).apply()
             }
 
-        val root = pickRoot()
-        rootPath = root.absolutePath
+        val all = volumes()
+        rootPath = all.firstOrNull()?.dir?.absolutePath ?: "/storage/emulated/0"
 
-        val created = FileServer(context.applicationContext, root, token) { }
+        val created = FileServer(context.applicationContext, token) { message ->
+            Logs.add("http", message)
+        }
+
         if (created.start(PORT)) {
             server = created
+            Logs.add(
+                "server",
+                "started port=$PORT ip=${ipAddress()} token=$token " +
+                    "volumes=${all.joinToString { "${it.name}:${it.dir.absolutePath}" }}"
+            )
             startDiscovery()
+        } else {
+            Logs.add("server", "FAILED to start on port $PORT")
         }
     }
 
-    /** Для файлов берём флешку, если она есть, иначе внутреннюю память. */
-    private fun pickRoot(): File {
-        val candidates = File("/storage").listFiles()
+    /**
+     * Тома для файлов: сначала флешки, потом внутренняя память.
+     * Раньше брался только первый том, поэтому внутренняя память
+     * не была видна телефону.
+     */
+    fun volumes(): List<Volume> {
+        val result = ArrayList<Volume>()
+
+        val external = File("/storage").listFiles()
             ?.filter { it.isDirectory && it.name != "emulated" && it.name != "self" }
+            ?.sortedBy { it.name }
             ?: emptyList()
 
-        return candidates.firstOrNull { it.canWrite() } ?: File("/storage/emulated/0")
+        for (dir in external) {
+            if (dir.canRead()) {
+                val name = if (dir.name.contains("-")) "Флешка" else dir.name
+                result.add(Volume(name, dir))
+            }
+        }
+
+        val internal = File("/storage/emulated/0")
+        if (internal.isDirectory) {
+            result.add(Volume("Внутренняя", internal))
+        }
+
+        return result
     }
 
     fun ipAddress(): String {
@@ -81,6 +113,7 @@ object AppServer {
                 val socket = DatagramSocket(DISCOVERY_PORT)
                 socket.broadcast = true
                 val buffer = ByteArray(256)
+                Logs.add("discovery", "listening on $DISCOVERY_PORT")
 
                 while (true) {
                     val packet = DatagramPacket(buffer, buffer.size)
@@ -98,9 +131,10 @@ object AppServer {
                     socket.send(
                         DatagramPacket(bytes, bytes.size, packet.address, packet.port)
                     )
+                    Logs.add("discovery", "answered ${packet.address.hostAddress}")
                 }
-            } catch (_: Exception) {
-                // Порт занят или сеть недоступна — телефон подключится по адресу вручную.
+            } catch (e: Exception) {
+                Logs.add("discovery", "FAILED: ${e.message}")
             }
         }.apply { isDaemon = true }
 

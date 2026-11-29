@@ -10,6 +10,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.OpenableColumns
 import android.view.View
+import android.widget.Button
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
@@ -17,16 +18,17 @@ import androidx.core.content.ContextCompat
 import org.json.JSONObject
 import ru.ts18.phone.databinding.ActivityPhoneBinding
 import java.io.File
+import java.net.URLEncoder
 import java.util.Locale
 import java.util.concurrent.Executors
-import java.net.URLEncoder
 
 /**
  * Телефонная сторона: подключение к магнитоле по Wi-Fi.
  *
- *  - Файлы: список папки, скачивание, загрузка;
+ *  - Файлы: выбор тома (флешка или внутренняя память), папки, скачивание, загрузка;
  *  - Плеер: что играет и кнопки управления;
- *  - Машина: координаты с GPS магнитолы, «запомнить» и «в картах».
+ *  - Машина: координаты с GPS магнитолы, «запомнить» и «в картах»;
+ *  - Логи: журнал магнитолы, отправка себе.
  */
 class PhoneActivity : AppCompatActivity() {
 
@@ -36,8 +38,10 @@ class PhoneActivity : AppCompatActivity() {
     private val executor = Executors.newSingleThreadExecutor()
 
     private var dirPath = ""
+    private var volume = 0
     private var lastLat: Double? = null
     private var lastLon: Double? = null
+    private var connecting = false
 
     private val poller = object : Runnable {
         override fun run() {
@@ -53,6 +57,7 @@ class PhoneActivity : AppCompatActivity() {
 
         val prefs = getSharedPreferences("app", Context.MODE_PRIVATE)
         binding.etIp.setText(prefs.getString("ip", "192.168.43.1"))
+        binding.etLogUrl.setText(prefs.getString("log_url", ""))
 
         binding.btnDiscover.setOnClickListener { discover() }
         binding.btnConnect.setOnClickListener { connectManually() }
@@ -60,6 +65,10 @@ class PhoneActivity : AppCompatActivity() {
         binding.btnTabFiles.setOnClickListener { showSection(0) }
         binding.btnTabPlayer.setOnClickListener { showSection(1) }
         binding.btnTabCar.setOnClickListener { showSection(2) }
+        binding.btnTabLogs.setOnClickListener {
+            showSection(3)
+            refreshLog()
+        }
 
         binding.btnUp.setOnClickListener { loadFiles(parentOf(dirPath)) }
         binding.btnUpload.setOnClickListener { pickFile() }
@@ -70,6 +79,10 @@ class PhoneActivity : AppCompatActivity() {
 
         binding.btnRemember.setOnClickListener { remember() }
         binding.btnOpenMap.setOnClickListener { openMap() }
+
+        binding.btnLogRefresh.setOnClickListener { refreshLog() }
+        binding.btnLogShare.setOnClickListener { shareLog() }
+        binding.btnLogSend.setOnClickListener { sendLog() }
 
         binding.btnRemember.isEnabled = false
         binding.btnOpenMap.isEnabled = false
@@ -82,23 +95,52 @@ class PhoneActivity : AppCompatActivity() {
         }
 
         showSection(0)
-        restoreConnection(prefs)
+
+        if (prefs.contains("token")) {
+            // Адрес мог смениться — сначала пробуем сохранённый, потом ищем.
+            binding.tvStatus.text = getString(R.string.searching)
+            executor.execute { restoreConnection(prefs) }
+        }
     }
 
     // ------------------------------------------------------------ подключение
 
     private fun restoreConnection(prefs: android.content.SharedPreferences) {
-        val ip = prefs.getString("ip", null) ?: return
-        val token = prefs.getString("token", null) ?: return
-        connectTo(ip, prefs.getInt("port", 8080), token)
+        val ip = prefs.getString("ip", null)
+        val token = prefs.getString("token", null)
+        val port = prefs.getInt("port", 8080)
+
+        if (ip != null && token != null) {
+            try {
+                val info = Api.info(ip, port)
+                val fresh = info.getString("token")
+                runOnUiThread { connectTo(ip, info.optInt("port", port), fresh) }
+                return
+            } catch (_: Exception) {
+                // Магнитола недоступна по старому адресу — ищем заново.
+            }
+        }
+
+        val found = Api.discover()
+        runOnUiThread {
+            if (found == null) {
+                binding.tvStatus.text = getString(R.string.not_connected)
+            } else {
+                binding.etIp.setText(found.ip)
+                connectTo(found.ip, found.port, found.token)
+            }
+        }
     }
 
     private fun discover() {
+        if (connecting) return
+        connecting = true
         binding.tvStatus.text = getString(R.string.searching)
 
         executor.execute {
             val found = Api.discover()
             runOnUiThread {
+                connecting = false
                 if (found == null) {
                     binding.tvStatus.text = getString(R.string.not_found)
                     return@runOnUiThread
@@ -137,6 +179,8 @@ class PhoneActivity : AppCompatActivity() {
             .apply()
 
         binding.tvStatus.text = getString(R.string.connected, ip)
+        volume = 0
+        loadRoots()
         loadFiles("")
         refreshPlayer()
         loadLocation()
@@ -146,9 +190,47 @@ class PhoneActivity : AppCompatActivity() {
         binding.filesSection.visibility = if (index == 0) View.VISIBLE else View.GONE
         binding.playerSection.visibility = if (index == 1) View.VISIBLE else View.GONE
         binding.carSection.visibility = if (index == 2) View.VISIBLE else View.GONE
+        binding.logsSection.visibility = if (index == 3) View.VISIBLE else View.GONE
     }
 
     // ------------------------------------------------------------------ файлы
+
+    private fun loadRoots() {
+        if (Api.base.isEmpty()) return
+
+        executor.execute {
+            try {
+                val json = JSONObject(Api.request("/api/roots"))
+                val roots = json.getJSONArray("roots")
+
+                val list = ArrayList<Pair<Int, String>>()
+                for (index in 0 until roots.length()) {
+                    val item = roots.getJSONObject(index)
+                    list.add(item.optInt("id", index) to item.optString("name", "Том"))
+                }
+
+                runOnUiThread { renderRoots(list) }
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun renderRoots(roots: List<Pair<Int, String>>) {
+        binding.volumeRow.removeAllViews()
+
+        for ((id, name) in roots) {
+            val button = Button(this)
+            button.text = name
+            button.textSize = 13f
+            button.isAllCaps = false
+            button.setPadding(12, 0, 12, 0)
+            button.setOnClickListener {
+                volume = id
+                loadFiles("")
+            }
+            binding.volumeRow.addView(button)
+        }
+    }
 
     private fun loadFiles(path: String) {
         if (Api.base.isEmpty()) return
@@ -156,7 +238,7 @@ class PhoneActivity : AppCompatActivity() {
         executor.execute {
             try {
                 val encoded = URLEncoder.encode(path, "UTF-8")
-                val json = JSONObject(Api.request("/api/files?p=$encoded"))
+                val json = JSONObject(Api.request("/api/files?v=$volume&p=$encoded"))
                 runOnUiThread { renderFiles(json) }
             } catch (_: Exception) {
                 runOnUiThread {
@@ -206,8 +288,8 @@ class PhoneActivity : AppCompatActivity() {
     }
 
     private fun download(path: String) {
-        val url = Api.base + "/download?t=" + Api.token + "&p=" +
-            URLEncoder.encode(path, "UTF-8")
+        val url = Api.base + "/download?t=" + Api.token + "&v=" + volume +
+            "&p=" + URLEncoder.encode(path, "UTF-8")
 
         val request = DownloadManager.Request(Uri.parse(url))
         request.setNotificationVisibility(
@@ -244,6 +326,7 @@ class PhoneActivity : AppCompatActivity() {
     private fun upload(uri: Uri) {
         val name = queryName(uri) ?: "upload.bin"
         val directory = dirPath
+        val targetVolume = volume
 
         executor.execute {
             var ok = false
@@ -255,7 +338,13 @@ class PhoneActivity : AppCompatActivity() {
                 }
 
                 if (temp.exists() && temp.length() > 0) {
-                    ok = Api.upload(directory, name, temp.inputStream(), temp.length())
+                    ok = Api.upload(
+                        targetVolume,
+                        directory,
+                        name,
+                        temp.inputStream(),
+                        temp.length()
+                    )
                 }
                 temp.delete()
             } catch (_: Exception) {
@@ -370,6 +459,66 @@ class PhoneActivity : AppCompatActivity() {
             startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("geo:$lat,$lon?q=$lat,$lon")))
         } catch (_: Exception) {
             Toast.makeText(this, R.string.no_maps, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    // -------------------------------------------------------------------- логи
+
+    private fun refreshLog() {
+        if (Api.base.isEmpty()) return
+
+        executor.execute {
+            try {
+                val text = Api.request("/api/log")
+                runOnUiThread { binding.tvLog.text = text }
+            } catch (_: Exception) {
+                runOnUiThread { binding.tvLog.text = getString(R.string.log_failed) }
+            }
+        }
+    }
+
+    private fun shareLog() {
+        val text = binding.tvLog.text.toString()
+        if (text.isEmpty()) {
+            Toast.makeText(this, R.string.log_empty, Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_SUBJECT, "TS18 log")
+            putExtra(Intent.EXTRA_TEXT, text)
+        }
+
+        startActivity(Intent.createChooser(intent, getString(R.string.log_share)))
+    }
+
+    private fun sendLog() {
+        val url = binding.etLogUrl.text.toString().trim()
+        if (url.isEmpty()) {
+            Toast.makeText(this, R.string.log_need_url, Toast.LENGTH_LONG).show()
+            return
+        }
+
+        getSharedPreferences("app", Context.MODE_PRIVATE).edit()
+            .putString("log_url", url)
+            .apply()
+
+        val text = binding.tvLog.text.toString()
+        if (text.isEmpty()) {
+            Toast.makeText(this, R.string.log_empty, Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        executor.execute {
+            val ok = Api.postText(url, text)
+            runOnUiThread {
+                Toast.makeText(
+                    this,
+                    if (ok) R.string.log_sent else R.string.log_send_failed,
+                    Toast.LENGTH_LONG
+                ).show()
+            }
         }
     }
 

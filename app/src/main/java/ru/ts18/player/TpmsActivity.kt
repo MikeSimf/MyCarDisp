@@ -115,8 +115,14 @@ class TpmsActivity : AppCompatActivity() {
             } else {
                 getString(R.string.tpms_not_found, found)
             }
+            Logs.add("tpms", "no driver; devices=$found")
             return
         }
+
+        Logs.add(
+            "tpms",
+            "driver vid=${driver.device.vendorId} pid=${driver.device.productId}"
+        )
 
         val device = driver.device
         if (usbManager.hasPermission(device)) {
@@ -162,6 +168,7 @@ class TpmsActivity : AppCompatActivity() {
             serialPort.setRTS(true)
         } catch (e: Exception) {
             binding.tvStatus.text = getString(R.string.tpms_open_failed) + ": " + e.message
+            Logs.add("tpms", "open failed: ${e.message}")
             return
         }
 
@@ -176,6 +183,7 @@ class TpmsActivity : AppCompatActivity() {
         )
 
         startReader(serialPort)
+        Logs.add("tpms", "port opened, polling")
 
         handler.removeCallbacks(poller)
         handler.post(poller)

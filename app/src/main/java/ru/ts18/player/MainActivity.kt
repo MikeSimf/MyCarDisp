@@ -328,48 +328,61 @@ class MainActivity : AppCompatActivity() {
         binding.tvStatus.text = getString(R.string.scanning)
 
         Thread {
-            val found = ArrayList<Track>()
+            // Ключ — адрес файла: так медиатека и обход папок не дают дублей.
+            val found = LinkedHashMap<String, Track>()
 
-            // Сначала спрашиваем медиатеку — она быстрее и уже проиндексирована.
+            // 1. Медиатека: только музыка, без системных мелодий.
+            var fromMediaStore = 0
             try {
                 val projection = arrayOf(
                     MediaStore.Audio.Media._ID,
                     MediaStore.Audio.Media.TITLE,
-                    MediaStore.Audio.Media.ARTIST
+                    MediaStore.Audio.Media.ARTIST,
+                    MediaStore.Audio.Media.DATA
                 )
                 contentResolver.query(
                     MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
                     projection,
-                    null,
+                    "${MediaStore.Audio.Media.IS_MUSIC} != 0",
                     null,
                     MediaStore.Audio.Media.TITLE + " ASC"
                 )?.use { cursor ->
                     while (cursor.moveToNext()) {
+                        val path = cursor.getString(3) ?: ""
+                        if (isSystemSound(path)) continue
+
                         val id = cursor.getLong(0)
                         val uri = ContentUris.withAppendedId(
                             MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
                             id
                         )
-                        found.add(
-                            Track(
-                                uri,
-                                cursor.getString(1) ?: "—",
-                                cursor.getString(2) ?: ""
-                            )
+                        found[uri.toString()] = Track(
+                            uri,
+                            cursor.getString(1) ?: "—",
+                            cursor.getString(2) ?: ""
                         )
+                        fromMediaStore++
                     }
                 }
-            } catch (_: Exception) {
-                // Медиатека может быть пустой или недоступной — ниже обойдём папки руками.
+            } catch (e: Exception) {
+                Logs.add("tracks", "MediaStore failed: ${e.message}")
             }
 
-            if (found.isEmpty()) {
-                found.addAll(walkStorage())
+            // 2. Всегда обходим флешку руками: медиатека её часто не видит.
+            val walked = walkStorage()
+            for (track in walked) {
+                found.putIfAbsent(track.uri.toString(), track)
             }
+
+            val result = found.values.sortedBy { it.title.lowercase(Locale.ROOT) }
+            Logs.add(
+                "tracks",
+                "found=${result.size} mediaStore=$fromMediaStore walk=${walked.size}"
+            )
 
             runOnUiThread {
                 tracks.clear()
-                tracks.addAll(found)
+                tracks.addAll(result)
 
                 player.clearMediaItems()
                 if (tracks.isNotEmpty()) {
@@ -385,6 +398,18 @@ class MainActivity : AppCompatActivity() {
                 updateLocalUi()
             }
         }.start()
+    }
+
+    /** Системные мелодии и звуки уведомлений в плеере не нужны. */
+    private fun isSystemSound(path: String): Boolean {
+        if (path.isEmpty()) return false
+
+        val lower = path.lowercase(Locale.ROOT)
+        return lower.contains("/ringtones/") ||
+            lower.contains("/notifications/") ||
+            lower.contains("/alarms/") ||
+            lower.contains("/ui/") ||
+            lower.startsWith("/system/")
     }
 
     /**
@@ -422,6 +447,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         result.sortBy { it.title.lowercase(Locale.ROOT) }
+        Logs.add("tracks", "walk roots=${roots.joinToString { it.name }} files=${result.size}")
         return result
     }
 

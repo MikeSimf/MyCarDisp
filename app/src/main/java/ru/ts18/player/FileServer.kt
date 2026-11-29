@@ -19,22 +19,24 @@ import java.util.Locale
 /**
  * HTTP-сервер: отдаёт файлы браузеру и API телефонному приложению.
  *
- * Открытые адреса (без кода):
- *   GET /api/info        — адрес, порт, код доступа, версия
+ * Без кода доступа:
+ *   GET /api/info            — адрес, порт, код доступа, версия
  *
- * Всё остальное требует параметр t (код доступа):
- *   GET  /                — страница со списком файлов
- *   GET  /download?p=…    — скачать файл
- *   POST /upload?n=…&p=…  — загрузить файл (тело запроса = содержимое)
- *   GET  /api/files?p=…   — список папки в JSON
- *   GET  /api/state       — что играет сейчас
+ * С кодом t:
+ *   GET  /                   — страница со списком файлов
+ *   GET  /api/roots          — тома: флешка, внутренняя память
+ *   GET  /api/files?v=&p=    — список папки в JSON
+ *   GET  /download?v=&p=     — скачать файл
+ *   POST /upload?v=&n=&p=    — загрузить файл (тело = содержимое)
+ *   GET  /api/state          — что играет сейчас
  *   POST /api/control?action=… — playpause | next | prev | local | bt
- *   GET  /api/location    — последние координаты GPS
- *   POST /time?ms=…&tz=…  — время телефона
+ *   GET  /api/location       — последние координаты GPS
+ *   GET  /api/log            — журнал приложения
+ *   POST /api/log/clear      — очистить журнал
+ *   POST /time?ms=…&tz=…     — время телефона
  */
 class FileServer(
     private val context: Context,
-    private val root: File,
     private val token: String,
     private val onLog: (String) -> Unit
 ) {
@@ -65,7 +67,7 @@ class FileServer(
 
             true
         } catch (e: Exception) {
-            onLog("Порт занят: ${e.message}")
+            onLog("port busy: ${e.message}")
             false
         }
     }
@@ -112,29 +114,32 @@ class FileServer(
                 val query = if (queryIndex >= 0) target.substring(queryIndex + 1) else ""
                 val params = parseQuery(query)
 
-                // Информация о сервере — единственный адрес без кода.
                 if (method == "GET" && path == "/api/info") {
                     respondJson(output, infoJson())
                     return
                 }
 
                 if (params["t"] != token) {
+                    onLog("403 $method $path")
                     respondText(output, "403 Forbidden", "Неверный код доступа")
                     return
                 }
 
                 when {
-                    method == "GET" && (path == "/" || path.isEmpty()) -> {
+                    method == "GET" && (path == "/" || path.isEmpty()) ->
                         respondHtml(output, htmlPage())
-                    }
 
-                    method == "GET" && path == "/download" -> {
-                        download(output, params["p"])
-                    }
+                    method == "GET" && path == "/api/roots" ->
+                        respondJson(output, rootsJson())
 
-                    method == "POST" && path == "/upload" -> {
+                    method == "GET" && path == "/api/files" ->
+                        respondJson(output, filesJson(params["v"], params["p"]))
+
+                    method == "GET" && path == "/download" ->
+                        download(output, params["v"], params["p"])
+
+                    method == "POST" && path == "/upload" ->
                         upload(input, output, headers, params)
-                    }
 
                     method == "POST" && path == "/time" -> {
                         val milliseconds = params["ms"]?.toLongOrNull()
@@ -147,15 +152,23 @@ class FileServer(
                     }
 
                     method == "GET" && path == "/api/state" -> respondJson(output, stateJson())
-                    method == "GET" && path == "/api/files" -> respondJson(output, filesJson(params["p"]))
                     method == "GET" && path == "/api/location" -> respondJson(output, locationJson())
+                    method == "GET" && path == "/api/log" -> respondText(output, "200 OK", Logs.text())
+                    method == "POST" && path == "/api/log/clear" -> {
+                        Logs.clear()
+                        respondText(output, "200 OK", "ok")
+                    }
+
                     method == "POST" && path == "/api/control" -> control(output, params["action"])
 
-                    else -> respondText(output, "404 Not Found", "not found")
+                    else -> {
+                        onLog("404 $method $path")
+                        respondText(output, "404 Not Found", "not found")
+                    }
                 }
             }
         } catch (e: Exception) {
-            onLog("Запрос не обработан: ${e.message}")
+            onLog("request failed: ${e.message}")
         }
     }
 
@@ -207,6 +220,19 @@ class FileServer(
         .put("version", AppServer.VERSION)
         .toString()
 
+    private fun rootsJson(): String {
+        val array = JSONArray()
+        AppServer.volumes().forEachIndexed { index, volume ->
+            array.put(
+                JSONObject()
+                    .put("id", index)
+                    .put("name", volume.name)
+                    .put("path", volume.dir.absolutePath)
+            )
+        }
+        return JSONObject().put("roots", array).toString()
+    }
+
     private fun stateJson(): String = JSONObject()
         .put("alive", Bridge.alive)
         .put("mode", Bridge.mode)
@@ -224,11 +250,20 @@ class FileServer(
         }
 
         Bridge.command(action)
+        onLog("control: $action")
         respondJson(output, "{\"ok\":true}")
     }
 
-    private fun filesJson(relative: String?): String {
-        val dir = if (relative.isNullOrBlank()) root else (resolve(relative) ?: root)
+    private fun filesJson(volumeParam: String?, relative: String?): String {
+        val volume = volumeParam?.toIntOrNull() ?: 0
+        val base = AppServer.volumes().getOrNull(volume)?.dir
+            ?: return JSONObject()
+                .put("volume", 0)
+                .put("path", "")
+                .put("entries", JSONArray())
+                .toString()
+
+        val dir = if (relative.isNullOrBlank()) base else (resolve(volume, relative) ?: base)
 
         val entries = JSONArray()
         dir.listFiles()
@@ -244,6 +279,7 @@ class FileServer(
             }
 
         return JSONObject()
+            .put("volume", volume)
             .put("path", relative ?: "")
             .put("entries", entries)
             .toString()
@@ -257,7 +293,7 @@ class FileServer(
             location = manager.getLastKnownLocation(LocationManager.GPS_PROVIDER)
                 ?: manager.getLastKnownLocation(LocationManager.NETWORK_PROVIDER)
         } catch (_: SecurityException) {
-            // Разрешение не выдано — вернём ok=false.
+            onLog("location: no permission")
         } catch (_: Exception) {
         }
 
@@ -277,9 +313,12 @@ class FileServer(
 
     // ------------------------------------------------------------ передача
 
-    private fun download(output: OutputStream, relativePath: String?) {
-        val file = resolve(relativePath)
+    private fun download(output: OutputStream, volumeParam: String?, relativePath: String?) {
+        val volume = volumeParam?.toIntOrNull() ?: 0
+        val file = resolve(volume, relativePath)
+
         if (file == null || !file.isFile) {
+            onLog("download: not found $relativePath")
             respondText(output, "404 Not Found", "Файл не найден")
             return
         }
@@ -294,7 +333,7 @@ class FileServer(
         file.inputStream().use { it.copyTo(output, 64 * 1024) }
         output.flush()
 
-        onLog("Отдан файл: ${file.name} (${humanSize(file.length())})")
+        onLog("download: ${file.name} (${humanSize(file.length())})")
     }
 
     private fun upload(
@@ -303,6 +342,7 @@ class FileServer(
         headers: Map<String, String>,
         params: Map<String, String>
     ) {
+        val volume = params["v"]?.toIntOrNull() ?: 0
         val safeName = (params["n"] ?: "upload.bin")
             .substringAfterLast('/')
             .substringAfterLast('\\')
@@ -313,9 +353,11 @@ class FileServer(
             return
         }
 
-        val directory = params["p"]?.let { resolve(it) } ?: root
-        val length = headers["content-length"]?.toLongOrNull() ?: 0L
+        val directory = params["p"]?.let { resolve(volume, it) }
+            ?: AppServer.volumes().getOrNull(volume)?.dir
+            ?: return
 
+        val length = headers["content-length"]?.toLongOrNull() ?: 0L
         if (length <= 0L) {
             respondText(output, "411 Length Required", "no length")
             return
@@ -335,18 +377,20 @@ class FileServer(
             }
         }
 
-        onLog("Получен файл: $safeName (${humanSize(length)})")
+        onLog("upload: $safeName (${humanSize(length)})")
         respondText(output, "200 OK", "ok")
     }
 
-    /** Не выпускаем запросы за пределы выбранной папки. */
-    private fun resolve(relativePath: String?): File? {
+    /** Не выпускаем запросы за пределы выбранного тома. */
+    private fun resolve(volume: Int, relativePath: String?): File? {
         if (relativePath.isNullOrBlank()) return null
 
+        val base = AppServer.volumes().getOrNull(volume)?.dir ?: return null
+
         return try {
-            val candidate = File(root, relativePath)
-            val rootPath = root.canonicalPath + File.separator
-            if (candidate.canonicalPath.startsWith(rootPath)) candidate else null
+            val candidate = File(base, relativePath)
+            val basePath = base.canonicalPath + File.separator
+            if (candidate.canonicalPath.startsWith(basePath)) candidate else null
         } catch (_: Exception) {
             null
         }
@@ -388,7 +432,9 @@ class FileServer(
     }
 
     private fun htmlPage(): String {
-        val files = root.listFiles()
+        val base = AppServer.volumes().firstOrNull()?.dir
+
+        val files = base?.listFiles()
             ?.sortedBy { it.name.lowercase(Locale.ROOT) }
             ?.take(300)
             ?: emptyList()
@@ -433,7 +479,7 @@ class FileServer(
 </head>
 <body>
 <h1>Файлы магнитолы</h1>
-<p class="muted">${escape(root.absolutePath)}</p>
+<p class="muted">${escape(base?.absolutePath ?: "нет томов")}</p>
 <input type="file" id="f" multiple>
 <button onclick="up()">Загрузить на магнитолу</button>
 <p id="st" class="muted"></p>

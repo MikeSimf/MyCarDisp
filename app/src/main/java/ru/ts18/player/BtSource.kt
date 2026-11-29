@@ -103,6 +103,11 @@ class BtSource(
             controller?.unregisterCallback(controllerCallback)
             controller = next
             next?.registerCallback(controllerCallback)
+            Logs.add(
+                "bt",
+                "active=${next?.packageName ?: "none"} " +
+                    "sessions=${external.joinToString { it.packageName }}"
+            )
         }
 
         onChange()
