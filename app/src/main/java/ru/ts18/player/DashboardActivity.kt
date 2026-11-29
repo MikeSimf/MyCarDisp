@@ -38,6 +38,26 @@ class DashboardActivity : AppCompatActivity() {
         binding.tileNav.setOnClickListener { openNavigation() }
 
         requestLocationPermission()
+        checkForUpdates()
+    }
+
+    private fun checkForUpdates() {
+        Updater.check("app") { info ->
+            if (info != null) {
+                runOnUiThread { showUpdateDialog(info) }
+            }
+        }
+    }
+
+    private fun showUpdateDialog(info: Updater.Info) {
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle(getString(R.string.update_title, info.versionName))
+            .setMessage(info.notes)
+            .setPositiveButton(R.string.update_now) { _, _ ->
+                Updater.downloadAndInstall(this, info)
+            }
+            .setNegativeButton(R.string.update_later, null)
+            .show()
     }
 
     /** Нужно для «поиска машины»: телефон спрашивает у магнитолы координаты. */

@@ -69,6 +69,14 @@
             android:layout_height="48dp"
             android:text="@string/files_set_time"
             app:cornerRadius="12dp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/btnSendLog"
+            android:layout_width="wrap_content"
+            android:layout_height="48dp"
+            android:layout_marginStart="12dp"
+            android:text="@string/files_send_log"
+            app:cornerRadius="12dp" />
     </LinearLayout>
 
     <TextView

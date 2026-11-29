@@ -6,13 +6,27 @@ plugins {
 android {
     namespace = "ru.ts18.phone"
     compileSdk = 34
+    signingConfigs {
+        create("shared") {
+            storeFile = file("${rootDir}/keystore/ts18.jks")
+            storePassword = "ts18pass"
+            keyAlias = "ts18"
+            keyPassword = "ts18pass"
+        }
+    }
 
     defaultConfig {
         applicationId = "ru.ts18.phone"
         minSdk = 26
         targetSdk = 34
-        versionCode = 2
-        versionName = "0.2"
+        versionCode = 3
+        versionName = "0.3"
+    }
+
+    buildTypes {
+        getByName("debug") {
+            signingConfig = signingConfigs.getByName("shared")
+        }
     }
 
     buildFeatures {

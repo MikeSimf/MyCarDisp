@@ -24,6 +24,7 @@ class FilesActivity : AppCompatActivity() {
 
         binding.btnRefresh.setOnClickListener { refresh() }
         binding.btnSetTime.setOnClickListener { applyPhoneTime() }
+        binding.btnSendLog.setOnClickListener { sendLog() }
 
         refresh()
     }
@@ -48,6 +49,19 @@ class FilesActivity : AppCompatActivity() {
         binding.tvPhoneTime.text =
             getString(R.string.files_phone_time, formatter.format(Date(milliseconds)))
         binding.btnSetTime.isEnabled = true
+    }
+
+    private fun sendLog() {
+        Toast.makeText(this, R.string.log_sending, Toast.LENGTH_SHORT).show()
+        Updater.sendLog(Logs.text()) { ok ->
+            runOnUiThread {
+                Toast.makeText(
+                    this,
+                    if (ok) R.string.log_sent else R.string.log_failed,
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+        }
     }
 
     private fun applyPhoneTime() {

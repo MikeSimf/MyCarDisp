@@ -57,7 +57,7 @@ class PhoneActivity : AppCompatActivity() {
 
         val prefs = getSharedPreferences("app", Context.MODE_PRIVATE)
         binding.etIp.setText(prefs.getString("ip", "192.168.43.1"))
-        binding.etLogUrl.setText(prefs.getString("log_url", ""))
+        binding.etLogUrl.setText(prefs.getString("log_url", Updater.LOG_URL))
 
         binding.btnDiscover.setOnClickListener { discover() }
         binding.btnConnect.setOnClickListener { connectManually() }
@@ -95,6 +95,7 @@ class PhoneActivity : AppCompatActivity() {
         }
 
         showSection(0)
+        checkForUpdates()
 
         if (prefs.contains("token")) {
             // Адрес мог смениться — сначала пробуем сохранённый, потом ищем.
@@ -184,6 +185,25 @@ class PhoneActivity : AppCompatActivity() {
         loadFiles("")
         refreshPlayer()
         loadLocation()
+    }
+
+    private fun checkForUpdates() {
+        Updater.check("phone") { info ->
+            if (info != null) {
+                runOnUiThread { showUpdateDialog(info) }
+            }
+        }
+    }
+
+    private fun showUpdateDialog(info: Updater.Info) {
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle(getString(R.string.update_title, info.versionName))
+            .setMessage(info.notes)
+            .setPositiveButton(R.string.update_now) { _, _ ->
+                Updater.downloadAndInstall(this, info)
+            }
+            .setNegativeButton(R.string.update_later, null)
+            .show()
     }
 
     private fun showSection(index: Int) {

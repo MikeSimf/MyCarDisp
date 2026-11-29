@@ -6,13 +6,21 @@ plugins {
 android {
     namespace = "ru.ts18.player"
     compileSdk = 34
+    signingConfigs {
+        create("shared") {
+            storeFile = file("${rootDir}/keystore/ts18.jks")
+            storePassword = "ts18pass"
+            keyAlias = "ts18"
+            keyPassword = "ts18pass"
+        }
+    }
 
     defaultConfig {
         applicationId = "ru.ts18.player"
         minSdk = 29
         targetSdk = 29
-        versionCode = 5
-        versionName = "0.5"
+        versionCode = 6
+        versionName = "0.6"
     }
 
     buildFeatures {
@@ -29,7 +37,12 @@ android {
     }
 
     buildTypes {
+        getByName("debug") {
+            signingConfig = signingConfigs.getByName("shared")
+        }
+
         release {
+            signingConfig = signingConfigs.getByName("shared")
             isMinifyEnabled = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),

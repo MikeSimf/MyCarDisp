@@ -40,4 +40,7 @@
     <string name="log_failed">Не удалось получить лог</string>
     <string name="log_empty">Лог пуст</string>
     <string name="log_need_url">Введите адрес отправки</string>
+    <string name="update_title">Доступно обновление %1$s</string>
+    <string name="update_now">Обновить</string>
+    <string name="update_later">Позже</string>
 </resources>

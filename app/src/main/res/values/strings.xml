@@ -80,4 +80,11 @@
         <item quantity="many">%d источников</item>
         <item quantity="other">%d источника</item>
     </plurals>
+    <string name="update_title">Доступно обновление %1$s</string>
+    <string name="update_now">Обновить</string>
+    <string name="update_later">Позже</string>
+    <string name="files_send_log">Отправить лог</string>
+    <string name="log_sending">Отправляю лог…</string>
+    <string name="log_sent">Лог отправлен</string>
+    <string name="log_failed">Не удалось отправить лог</string>
 </resources>
