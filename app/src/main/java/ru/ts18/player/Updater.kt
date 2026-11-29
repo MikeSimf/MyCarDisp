@@ -12,7 +12,7 @@ import java.net.URL
 /**
  * Обновления с сервера и отправка журнала.
  *
- * Сервер: /ts18/version.json — версии, /ts18/*.apk — файлы, /ts18/log — приём журналов.
+ * Сервер: /ts18/version.json — версии, /ts18/app-debug.apk и phone-debug.apk — файлы, /ts18/log — приём журналов.
  */
 object Updater {
 

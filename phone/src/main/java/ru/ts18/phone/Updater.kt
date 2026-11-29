@@ -11,7 +11,7 @@ import java.net.URL
 /**
  * Обновления с сервера магнитолы.
  *
- * Сервер: /ts18/version.json — версии, /ts18/*.apk — файлы.
+ * Сервер: /ts18/version.json — версии, /ts18/app-debug.apk и phone-debug.apk — файлы.
  */
 object Updater {
 
