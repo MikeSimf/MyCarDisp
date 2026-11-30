@@ -53,7 +53,7 @@ object Updater {
             .edit().putInt("skip", versionCode).apply()
     }
 
-    fun check(key: String, onResult: (Info?) -> Unit) {
+    fun check(context: Context, key: String, onResult: (Info?) -> Unit) {
         Thread {
             val result = try {
                 val connection =
@@ -71,7 +71,14 @@ object Updater {
                         it.optString("url", ""),
                         it.optString("notes", "")
                     )
-                    if (info.versionCode > 0 && info.url.isNotEmpty()) info else null
+                    if (info.versionCode > 0 &&
+                        info.url.isNotEmpty() &&
+                        info.versionCode > currentVersion(context)
+                    ) {
+                        info
+                    } else {
+                        null
+                    }
                 }
             } catch (_: Exception) {
                 null

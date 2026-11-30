@@ -188,7 +188,7 @@ class PhoneActivity : AppCompatActivity() {
     }
 
     private fun checkForUpdates() {
-        Updater.check("phone") { info ->
+        Updater.check(this, "phone") { info ->
             if (info != null && info.versionCode > Updater.skipped(this)) {
                 runOnUiThread { showUpdateDialog(info) }
             }

@@ -42,7 +42,7 @@ class DashboardActivity : AppCompatActivity() {
     }
 
     private fun checkForUpdates() {
-        Updater.check("car") { info ->
+        Updater.check(this, "car") { info ->
             if (info != null && info.versionCode > Updater.skipped(this)) {
                 runOnUiThread { showUpdateDialog(info) }
             }
