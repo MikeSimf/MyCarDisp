@@ -1,4 +1,4 @@
-# TS18 Player — плеер для магнитолы Topway TS18
+# KalinaTab — плеер для магнитолы Topway TS18
 
 Заготовка приложения под вашу магнитолу: один экран, два источника — флешка и Bluetooth.
 
@@ -37,7 +37,7 @@
 
 ## Приложение для телефона
 
-Отдельное приложение `phone-debug.apk` (модуль `:phone`). Ставится на телефон,
+Отдельное приложение `Kalina` (`phone-debug.apk`, модуль `:phone`). Ставится на телефон,
 работает по Wi-Fi.
 
 1. Магнитола и телефон — в одной сети. Проще всего: телефон раздаёт точку доступа,
@@ -201,10 +201,10 @@ function doPost(e) {
 Файлы и манифест версий лежат на VPS:
 
 ```
-http://81.177.139.30/ts18/version.json   — версии для магнитолы и телефона
-http://81.177.139.30/ts18/app-debug.apk  — магнитола
-http://81.177.139.30/ts18/phone-debug.apk — телефон
-http://81.177.139.30/ts18/log?k=…        — приём журналов (POST)
+https://kalina.imikea.ru/version.json   — версии для магнитолы и телефона
+https://kalina.imikea.ru/app-debug.apk  — магнитола
+https://kalina.imikea.ru/phone-debug.apk — телефон
+https://kalina.imikea.ru/log?k=…        — приём журналов (POST)
 ```
 
 Приложения при старте спрашивают `version.json`: если `versionCode` на сервере
@@ -212,8 +212,8 @@ http://81.177.139.30/ts18/log?k=…        — приём журналов (POST
 и открывается системный установщик.
 
 Выкладка — `/data/external/ts18/deploy.sh <код> <версия> <код> <версия> "заметки"`.
-На сервере это nginx (`/etc/nginx/sites-available/ts18.conf`, отдельный
-`default_server` для IP) и служба `ts18-log` на Python, слушающая 127.0.0.1:8097.
+На сервере это nginx (`/etc/nginx/sites-available/kalina.conf`, HTTPS от Let's Encrypt,
+без отдельного default_server) и служба `ts18-log` на Python, слушающая 127.0.0.1:8097.
 Соседние сайты (imikea.ru, dnd-memory) не затронуты: у них свои `server_name`.
 
 Подпись APK — постоянный ключ `keystore/ts18.jks` (пароль `ts18pass`).
