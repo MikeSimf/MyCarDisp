@@ -35,6 +35,25 @@ object Updater {
         }
     }
 
+
+    fun currentName(context: Context): String {
+        return try {
+            @Suppress("DEPRECATION")
+            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "?"
+        } catch (_: Exception) {
+            "?"
+        }
+    }
+
+    /** Версия, которую пользователь попросил больше не предлагать. */
+    fun skipped(context: Context): Int =
+        context.getSharedPreferences("updates", Context.MODE_PRIVATE).getInt("skip", 0)
+
+    fun skip(context: Context, versionCode: Int) {
+        context.getSharedPreferences("updates", Context.MODE_PRIVATE)
+            .edit().putInt("skip", versionCode).apply()
+    }
+
     /** Спрашивает сервер. Ответ приходит из фонового потока. */
     fun check(key: String, onResult: (Info?) -> Unit) {
         Thread {

@@ -42,21 +42,26 @@ class DashboardActivity : AppCompatActivity() {
     }
 
     private fun checkForUpdates() {
-        Updater.check("app") { info ->
-            if (info != null) {
+        Updater.check("car") { info ->
+            if (info != null && info.versionCode > Updater.skipped(this)) {
                 runOnUiThread { showUpdateDialog(info) }
             }
         }
     }
 
     private fun showUpdateDialog(info: Updater.Info) {
+        val message = info.notes + "\n\nУстановлено: " +
+            Updater.currentName(this) + " · Доступно: " + info.versionName
+
         androidx.appcompat.app.AlertDialog.Builder(this)
             .setTitle(getString(R.string.update_title, info.versionName))
-            .setMessage(info.notes)
+            .setMessage(message)
             .setPositiveButton(R.string.update_now) { _, _ ->
                 Updater.downloadAndInstall(this, info)
             }
-            .setNegativeButton(R.string.update_later, null)
+            .setNegativeButton(R.string.update_later) { _, _ ->
+                Updater.skip(this, info.versionCode)
+            }
             .show()
     }
 
