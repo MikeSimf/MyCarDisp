@@ -16,7 +16,7 @@ import java.net.URL
  */
 object Updater {
 
-    const val BASE = "http://81.177.139.30/ts18"
+    const val BASE = "https://carplay.imikea.ru"
     private const val LOG_KEY = "t7f3k9q2"
 
     data class Info(
