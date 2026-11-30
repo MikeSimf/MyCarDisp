@@ -19,8 +19,8 @@ android {
         applicationId = "ru.ts18.player"
         minSdk = 29
         targetSdk = 29
-        versionCode = 7
-        versionName = "0.7"
+        versionCode = 8
+        versionName = "0.8"
     }
 
     buildFeatures {
